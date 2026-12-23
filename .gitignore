@@ -1,0 +1,14 @@
+db/*.sqlite3
+db/*.sqlite3-*
+db/archive/
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.env
+.DS_Store
+.playwright-mcp/
+.nicegui/
+build/
+dist/
+SampleFiles/

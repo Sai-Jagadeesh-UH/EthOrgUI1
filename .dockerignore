@@ -1,0 +1,15 @@
+**
+!pyproject.toml
+!uv.lock
+!.python-version
+!main.py
+!ethorg/
+!ethorg/*.py
+!db/
+!db/schema.sql
+!db/migrations/
+!db/migrations/*.sql
+!packaging/
+!packaging/**
+!scripts/
+!scripts/*.py

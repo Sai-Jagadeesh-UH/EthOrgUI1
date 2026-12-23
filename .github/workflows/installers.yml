@@ -1,0 +1,70 @@
+name: Desktop installers
+on:
+  workflow_dispatch:
+  push:
+    branches: [build/installers]
+    tags: ['v*']
+env:
+  UV_PYTHON_PREFERENCE: only-managed
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            target: windows-x64
+          - os: ubuntu-22.04
+            target: linux-amd64
+          - os: macos-15
+            target: macos-arm64
+          - os: macos-15-intel
+            target: macos-x86_64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: '3.12'
+          enable-cache: true
+      - name: Linux system libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libglib2.0-0 libnss3 libdbus-1-3 libfontconfig1 libfreetype6 libx11-6 libx11-xcb1 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libxkbfile1 libpulse0 libxfixes3 libxss1 libgbm1 libdrm2 libxext6 libxrender1 libxcb1 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-shm0 libxcb-sync1 libxcb-xfixes0 libxcb-xinerama0 libxcb-xkb1 libxkbcommon0 libxkbcommon-x11-0 libegl1 libgl1 libasound2
+      - name: Sync dependencies
+        run: uv sync --frozen --extra linux-desktop
+      - name: Tests
+        run: uv run --frozen python -m pytest -q
+      - name: Python quality
+        run: uv run --frozen ruff check main.py importer.py ethorg scripts packaging/runtime_hook.py tests
+      - name: Build and probe Windows installer
+        if: runner.os == 'Windows'
+        run: uv run --frozen python scripts/build_distribution.py
+      - name: Test installed Windows app without Python on PATH
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installer = (Get-ChildItem dist/installers/*-setup.exe).FullName
+          & ./packaging/windows/test-installer.ps1 -Installer $installer
+      - name: Build and probe macOS installer
+        if: runner.os == 'macOS'
+        run: uv run --frozen python scripts/build_distribution.py --gui-smoke
+      - name: Build Linux installer
+        if: runner.os == 'Linux'
+        run: docker buildx build --platform linux/amd64 --file packaging/linux.Dockerfile --output type=local,dest=dist/installers .
+      - name: Test Linux install without Python or uv
+        if: runner.os == 'Linux'
+        run: |
+          docker build --platform linux/amd64 --file packaging/linux-smoke.Dockerfile --tag ethorg-linux-smoke dist/installers
+          docker run --rm --platform linux/amd64 ethorg-linux-smoke
+      - uses: actions/upload-artifact@v7
+        with:
+          name: EthORG-${{ matrix.target }}
+          path: dist/installers/*
+          if-no-files-found: error
